@@ -1,0 +1,41 @@
+@startuml
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+class AppUser {
+  -id: Long
+  -email: String
+  -fullName: String
+  -role: Role
+  -createdAt: Instant
+}
+enum Role { ADMIN; NORMAL_USER }
+class Domain {
+  -id: Long
+  -code: String
+  -name: String
+  -rollPrefix: String
+  -active: boolean
+}
+class Student {
+  -id: Long
+  -rollNumber: String
+  -firstName: String
+  -lastName: String
+  -email: String
+  -photographPath: String
+  -admittedAt: Instant
+}
+class RollNumberCounter {
+  -id: Long
+  -nextValue: long
+  +takeAndAdvance(): long
+}
+AppUser --> Role
+Student "many" --> "1" Domain : belongs to
+RollNumberCounter "1" --> "1" Domain : generates sequence for
+note right of Student
+  Photograph bytes are stored
+  on filesystem, not as BLOB.
+  Database stores photographPath.
+end note
+@enduml

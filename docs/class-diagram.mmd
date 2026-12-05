@@ -1,0 +1,38 @@
+classDiagram
+direction LR
+class AppUser {
+  +Long id
+  +String email
+  +String fullName
+  +Role role
+  +Instant createdAt
+}
+class Domain {
+  +Long id
+  +String code
+  +String name
+  +String rollPrefix
+  +boolean active
+}
+class Student {
+  +Long id
+  +String rollNumber
+  +String firstName
+  +String lastName
+  +String email
+  +String photographPath
+  +Instant admittedAt
+}
+class RollNumberCounter {
+  +Long id
+  +Long nextValue
+  +takeAndAdvance()
+}
+class Role {
+  <<enumeration>>
+  ADMIN
+  NORMAL_USER
+}
+AppUser --> Role : has
+Student "*" --> "1" Domain : admitted to
+RollNumberCounter "1" --> "1" Domain : sequence for

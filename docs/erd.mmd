@@ -1,0 +1,32 @@
+erDiagram
+  APP_USERS {
+    bigint id PK
+    varchar email UK
+    varchar full_name
+    varchar role
+    timestamptz created_at
+  }
+  DOMAINS {
+    bigint id PK
+    varchar code UK
+    varchar name UK
+    varchar roll_prefix
+    boolean active
+  }
+  ROLL_NUMBER_COUNTERS {
+    bigint id PK
+    bigint domain_id FK,UK
+    bigint next_value
+  }
+  STUDENTS {
+    bigint student_id PK
+    varchar roll_number UK
+    varchar first_name
+    varchar last_name
+    varchar email UK
+    varchar photograph_path
+    bigint domain_id FK
+    timestamptz admitted_at
+  }
+  DOMAINS ||--o{ STUDENTS : admits
+  DOMAINS ||--|| ROLL_NUMBER_COUNTERS : has
