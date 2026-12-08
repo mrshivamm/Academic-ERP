@@ -57,10 +57,20 @@ async function api(path, options = {}) {
 
   let result = null;
 
-  if (contentType.includes('application/json')) {
-    result = await response.json();
-  } else {
-    result = await response.text();
+  const responseText = await response.text();
+
+  if (responseText) {
+    if (contentType.includes('application/json')) {
+      try {
+        result = JSON.parse(responseText);
+      } catch {
+        // Some error handlers/proxies may label a plain-text response as JSON.
+        // Preserve the original message instead of throwing a JSON parse error.
+        result = responseText;
+      }
+    } else {
+      result = responseText;
+    }
   }
 
   if (!response.ok) {
@@ -88,9 +98,13 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState('');
 
   async function refresh() {
     try {
+      // Ensure the CSRF cookie exists before the user chooses a login role.
+      await api('/api/auth/csrf');
       const currentUser = await api('/api/auth/me');
       setUser(currentUser);
       setError('');
@@ -105,6 +119,26 @@ export default function App() {
   useEffect(() => {
     refresh();
   }, []);
+
+  async function selectLoginRole(role) {
+    setLoginBusy(true);
+    setLoginError('');
+
+    try {
+      await api('/api/auth/select-role', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role })
+      });
+
+      // The backend validates this choice against the Google account's
+      // server-assigned role after OAuth completes.
+      window.location.href = `${API}/oauth2/authorization/google`;
+    } catch (e) {
+      setLoginError(e.message || 'Unable to start Google sign-in.');
+      setLoginBusy(false);
+    }
+  }
 
   async function logout() {
     try {
@@ -124,32 +158,64 @@ export default function App() {
   }
 
   if (!user) {
+    const queryError = new URLSearchParams(window.location.search).get('error');
+    const roleMismatch = queryError === 'role_mismatch';
+
     return (
       <main className="shell">
-        <section className="panel hero">
-          <div className="eyebrow">
-            ACADEMIC ERP
-          </div>
-
+        <section className="panel hero role-login">
+          <div className="eyebrow">ACADEMIC ERP</div>
           <h1>Student Admission Portal</h1>
-
           <p className="muted">
-            Secure admission management for academic programmes.
+            Choose your workspace to continue securely with Google.
           </p>
 
-          {error && (
-            <div className="alert error">{error}</div>
+          {(loginError || error) && (
+            <div className="alert error">{loginError || error}</div>
           )}
 
-          <a
-            className="button"
-            href={`${API}/oauth2/authorization/google`}
-          >
-            Continue with Google
-          </a>
+          {roleMismatch && (
+            <div className="alert error">
+              The Google account you selected is not authorized for that
+              workspace. Choose the correct role and try again.
+            </div>
+          )}
 
-          <small>
-            Sign in with your Google account.
+          <h2 className="role-prompt">How would you like to sign in?</h2>
+
+          <div className="role-options">
+            <button
+              type="button"
+              className="role-option"
+              disabled={loginBusy}
+              onClick={() => selectLoginRole('STUDENT')}
+            >
+              <span className="role-icon" aria-hidden="true">🎓</span>
+              <strong>Student</strong>
+              <small>Apply for admission and view your admission details.</small>
+              <span className="role-continue">
+                {loginBusy ? 'Please wait...' : 'Continue with Google →'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className="role-option"
+              disabled={loginBusy}
+              onClick={() => selectLoginRole('ADMIN')}
+            >
+              <span className="role-icon" aria-hidden="true">🛡️</span>
+              <strong>Administrator</strong>
+              <small>Manage student admissions and academic records.</small>
+              <span className="role-continue">
+                {loginBusy ? 'Please wait...' : 'Continue with Google →'}
+              </span>
+            </button>
+          </div>
+
+          <small className="login-note">
+            You will be redirected to Google to verify your account.
+            Administrator access is granted only to approved email addresses.
           </small>
         </section>
       </main>
@@ -884,6 +950,7 @@ function AdminDashboard() {
 
 function UserDashboard({ user }) {
   const [student, setStudent] = useState(null);
+  const [studentPhotoUrl, setStudentPhotoUrl] = useState('');
   const [domains, setDomains] = useState([]);
 
   const [form, setForm] = useState({
@@ -961,6 +1028,36 @@ function UserDashboard({ user }) {
       cancelled = true;
     };
   }, []);
+
+  // Load the authenticated student's private photograph.
+  useEffect(() => {
+    if (!student) {
+      setStudentPhotoUrl('');
+      return undefined;
+    }
+    let objectUrl = '';
+    const controller = new AbortController();
+    fetch(`${API}/api/students/me/photo`, {
+      credentials: 'include',
+      headers: { Accept: 'image/*' },
+      signal: controller.signal
+    })
+      .then(response => {
+        if (!response.ok) throw new Error('Photograph unavailable');
+        return response.blob();
+      })
+      .then(blob => {
+        if (!controller.signal.aborted) {
+          objectUrl = URL.createObjectURL(blob);
+          setStudentPhotoUrl(objectUrl);
+        }
+      })
+      .catch(() => { if (!controller.signal.aborted) setStudentPhotoUrl(''); });
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [student]);
 
   // ========================================
   // FORM CHANGE
@@ -1098,6 +1195,21 @@ function UserDashboard({ user }) {
         )}
 
         <div className="profile">
+          <div className="student-profile-header">
+            {studentPhotoUrl ? (
+              <img className="student-profile-photo" src={studentPhotoUrl}
+                   alt={`${student.firstName} ${student.lastName}`} />
+            ) : (
+              <div className="student-profile-photo student-profile-photo-placeholder"
+                   aria-label="Student photograph unavailable">
+                {student.firstName?.[0]}{student.lastName?.[0]}
+              </div>
+            )}
+            <div>
+              <h3>{student.firstName} {student.lastName}</h3>
+              <small>{student.rollNumber}</small>
+            </div>
+          </div>
           <p>
             <b>Roll number:</b> {student.rollNumber}
           </p>

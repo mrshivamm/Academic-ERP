@@ -31,3 +31,7 @@ logs/
 
 # Local uploads and generated files
 uploads/
+
+# Local credential scripts
+backend/run.sh
+run.sh

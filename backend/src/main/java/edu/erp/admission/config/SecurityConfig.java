@@ -62,7 +62,13 @@ public class SecurityConfig {
 
                 .requestMatchers(
                     HttpMethod.GET,
-                    "/api/health"
+                    "/api/health",
+                    "/api/auth/csrf"
+                ).permitAll()
+
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/auth/select-role"
                 ).permitAll()
 
                 .anyRequest().authenticated()
@@ -73,10 +79,35 @@ public class SecurityConfig {
                     .userService(oauth)
                     .oidcUserService(oidc)
                 )
-                .defaultSuccessUrl(
-                    frontendUrl + "/dashboard",
-                    true
-                )
+                .successHandler((request, response, authentication) -> {
+                    var session = request.getSession(false);
+                    String selectedRole = session == null
+                            ? null
+                            : (String) session.getAttribute("SELECTED_LOGIN_ROLE");
+
+                    boolean authenticatedAsAdmin = authentication.getAuthorities()
+                            .stream()
+                            .anyMatch(authority ->
+                                    "ROLE_ADMIN".equals(authority.getAuthority())
+                            );
+
+                    boolean roleMatches =
+                            ("ADMIN".equals(selectedRole) && authenticatedAsAdmin)
+                            || ("STUDENT".equals(selectedRole) && !authenticatedAsAdmin);
+
+                    if (!roleMatches) {
+                        if (session != null) {
+                            session.invalidate();
+                        }
+                        response.sendRedirect(
+                                frontendUrl + "/?error=role_mismatch"
+                        );
+                        return;
+                    }
+
+                    session.removeAttribute("SELECTED_LOGIN_ROLE");
+                    response.sendRedirect(frontendUrl + "/dashboard");
+                })
             )
 
             .logout(logout -> logout

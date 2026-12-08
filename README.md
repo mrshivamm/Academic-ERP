@@ -367,6 +367,27 @@ admissions do not accidentally allocate the same sequence.
 
 ------------------------------------------------------------------------
 
+
+### Login flow: choose a workspace, then Google
+
+When the application opens, the user first chooses **Student** or
+**Administrator**. The application stores this choice in the server-side
+HTTP session and then redirects to Google sign-in.
+
+The selected workspace is only a requested destination; it does not grant
+permissions. After Google authenticates the account, the backend assigns
+the actual role from the verified email and the server-side
+`ADMIN_EMAILS` allowlist. The login is accepted only when the selected
+workspace matches the role assigned by the backend:
+
+- **Student** → Google account must be a normal user (not in `ADMIN_EMAILS`).
+- **Administrator** → Google account must be present in `ADMIN_EMAILS`.
+
+If the selected workspace does not match the Google account's assigned
+role, the session is invalidated and the user is returned to the login
+screen with an explanatory message. Backend role checks remain enforced
+for every protected API endpoint.
+
 ## Authentication and Roles
 
 -   Users sign in through Google.
@@ -497,3 +518,7 @@ mvn clean test
 
 Add the license and attribution details applicable to this project
 before distributing it publicly.
+
+
+## Student profile photograph
+After a normal user signs in, the student workspace loads the photograph associated with the authenticated Google email from `GET /api/students/me/photo`. The backend verifies the active student record and streams only that student's image from the upload directory. The frontend fetches it with the session cookie and displays it in the profile; PostgreSQL continues to store only the photograph path.
